@@ -1,147 +1,166 @@
-import { useEffect } from "react";
 import "../index.css";
 
-import {
-  useWidgetParams,
-  useWidgetState,
-  WidgetRuntime,
-} from "@joymath/widget-sdk";
-import type { WidgetParams } from "../definition";
+import { useWidgetParams, useSubmission } from "@joymath/widget-sdk";
+import type { WidgetParams, WidgetAnswer } from "../definition";
+
+type AnswerKey = "A" | "B" | "C" | "D";
 
 export function WidgetComponent() {
-  // Lấy params từ context - type-safe!
   const params = useWidgetParams<WidgetParams>();
 
-  const [time, setTime] = useWidgetState(params.duration, 60);
-  const [running, setRunning] = useWidgetState(params.autoStart, false);
+  // useSubmission hook - handles everything!
+  const {
+    answer,
+    setAnswer,
+    result,
+    submit,
+    isLocked,
+    canSubmit,
+    isSubmitting,
+  } = useSubmission<WidgetAnswer>({
+    evaluate: (ans) => {
+      const isCorrect = ans.selected === params.answers.correct;
 
-  // Countdown logic
-  useEffect(() => {
-    if (!running || time <= 0) return;
+      return {
+        isCorrect,
+        score: isCorrect ? 100 : 0,
+        maxScore: 100,
+      };
+    },
+  });
 
-    const interval = params.showMilliseconds ? 10 : 1000;
-    const decrement = params.showMilliseconds ? 0.01 : 1;
+  // Helper function for button styling
+  const getButtonClass = (key: AnswerKey): string => {
+    const isSelected = answer?.selected === key;
+    const isCorrect = key === params.answers.correct;
+    const showResult = isLocked; // Show result when locked (review mode)
 
-    const id = setInterval(() => {
-      setTime((t) => {
-        const newTime = Math.max(0, t - decrement);
-        if (newTime === 0) {
-          setRunning(false);
+    let className =
+      "w-full text-left px-6 py-4 rounded-xl border-2 transition-all font-medium ";
 
-          WidgetRuntime.emitEvent("onComplete", {
-            duration: params.duration,
-          });
-
-          // Play sound if enabled (only in Advanced mode)
-          if (params.mode === "Advanced" && params.advanced?.enableSound) {
-            const audioContext = new (
-              window.AudioContext || (window as any).webkitAudioContext
-            )();
-            const oscillator = audioContext.createOscillator();
-            oscillator.connect(audioContext.destination);
-            oscillator.frequency.value = 800;
-            oscillator.start();
-            oscillator.stop(audioContext.currentTime + 0.2);
-          }
-        }
-        return newTime;
-      });
-    }, interval);
-
-    return () => clearInterval(id);
-  }, [running, time, params]);
-
-  // Format time display
-  const formatTime = () => {
-    const minutes = Math.floor(time / 60);
-    const seconds = Math.floor(time % 60);
-    const milliseconds = Math.floor((time % 1) * 100);
-
-    const timeStr = `${String(minutes).padStart(2, "0")}:${String(
-      seconds,
-    ).padStart(2, "0")}`;
-
-    if (params.showMilliseconds) {
-      return `${timeStr}.${String(milliseconds).padStart(2, "0")}`;
+    if (!showResult) {
+      // Practice mode - chưa submit
+      className += isSelected
+        ? "bg-indigo-50 border-indigo-400 text-indigo-900"
+        : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700";
+    } else {
+      // Review mode hoặc đã submit
+      if (isCorrect) {
+        className += "bg-green-50 border-green-400 text-green-900";
+      } else if (isSelected && !isCorrect) {
+        className += "bg-red-50 border-red-400 text-red-900";
+      } else {
+        className += "bg-slate-50 border-slate-200 text-slate-500";
+      }
     }
 
-    return timeStr;
+    return className;
+  };
+
+  const answers: Record<AnswerKey, string> = {
+    A: params.answers.a,
+    B: params.answers.b,
+    C: params.answers.c,
+    D: params.answers.d,
+  };
+
+  const handleSelect = (key: AnswerKey) => {
+    if (isLocked) return;
+    setAnswer({ selected: key });
   };
 
   return (
-    <div
-      className="relative flex flex-col items-center justify-center min-h-screen p-8 text-center overflow-hidden"
-      style={{
-        backgroundColor: params.appearance.colors.backgroundColor,
-        padding: `${params.appearance.layout.padding}px`,
-      }}
-    >
-      {/* Background image layer */}
-      {params.appearance.background.imageUrl && (
-        <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{
-            backgroundImage: `url(${params.appearance.background.imageUrl})`,
-            opacity: params.appearance.background.opacity,
-            zIndex: 0,
-          }}
-        />
-      )}
-
-      {/* Content layer */}
-      <div className="relative z-10 flex flex-col items-center">
-        {/* Mode badge */}
-        <div className="absolute top-4 right-4 px-3 py-1 bg-white/80 backdrop-blur-sm rounded-full text-xs text-gray-600 shadow-sm">
-          {params.mode}
-        </div>
-
-        <h2 className="text-xl text-gray-500 mb-2 font-medium drop-shadow-sm">
-          {params.title}
-        </h2>
-
-        <div
-          className="font-black mb-10 tabular-nums drop-shadow-lg"
-          style={{
-            color: params.appearance.colors.timerColor,
-            fontSize: `${params.appearance.layout.fontSize}px`,
-          }}
-        >
-          {formatTime()}
-        </div>
-
-        <div className="flex gap-4">
-          <button
-            onClick={() => setRunning(!running)}
-            disabled={time === 0}
-            className="px-8 py-3 text-white rounded-full font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl"
-            style={{
-              backgroundColor:
-                time === 0 ? "#9ca3af" : params.appearance.colors.buttonColor,
-            }}
-          >
-            {running ? "Tạm dừng" : "Bắt đầu"}
-          </button>
-
-          <button
-            onClick={() => {
-              setTime(params.duration);
-              setRunning(false);
-            }}
-            className="p-3 bg-white/90 backdrop-blur-sm text-gray-600 rounded-full hover:bg-white transition-colors shadow-lg hover:shadow-xl"
-            title="Reset"
-          >
-            Đặt lại
-          </button>
-        </div>
-
-        {/* Completion message */}
-        {time === 0 && (
-          <div className="mt-8 text-2xl font-bold text-green-600 animate-pulse drop-shadow-lg bg-white/80 backdrop-blur-sm px-6 py-3 rounded-2xl">
-            {params.mode === "Advanced"
-              ? params.advanced?.completionMessage
-              : "⏰ Hết giờ!"}
+    <div className="min-h-screen flex items-center justify-center p-6 bg-linear-to-br from-slate-50 to-slate-100">
+      <div className="w-full max-w-2xl">
+        {/* Review Mode Badge */}
+        {isLocked && (
+          <div className="mb-4 text-center">
+            <span className="inline-block px-4 py-2 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
+              📋 Chế độ xem lại
+            </span>
           </div>
         )}
+
+        {/* Card */}
+        <div className="bg-white rounded-3xl shadow-xl p-8 md:p-12 border border-slate-200">
+          {/* Question */}
+          <h2 className="text-2xl font-bold mb-8 text-slate-800 leading-tight">
+            {params.question}
+          </h2>
+
+          {/* Answers */}
+          <div className="space-y-3 mb-8">
+            {(Object.keys(answers) as AnswerKey[]).map((key) => {
+              const isSelected = answer?.selected === key;
+              const isCorrect = key === params.answers.correct;
+              const showResult = isLocked;
+
+              return (
+                <button
+                  key={key}
+                  onClick={() => handleSelect(key)}
+                  disabled={isLocked}
+                  className={getButtonClass(key)}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="shrink-0 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-sm">
+                      {key}
+                    </span>
+                    <span className="flex-1">{answers[key]}</span>
+                    {showResult && isCorrect && (
+                      <span className="text-green-600 text-xl">✓</span>
+                    )}
+                    {showResult && isSelected && !isCorrect && (
+                      <span className="text-red-600 text-xl">✗</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Submit Button */}
+          {!isLocked && (
+            <button
+              onClick={submit}
+              disabled={!canSubmit || isSubmitting}
+              className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold py-4 px-6 rounded-xl transition-colors"
+            >
+              {isSubmitting ? "Đang nộp bài..." : "Nộp bài"}
+            </button>
+          )}
+
+          {/* Result */}
+          {result && isLocked && (
+            <div
+              className={`p-6 rounded-xl mt-8 ${
+                result.isCorrect
+                  ? "bg-green-50 border-2 border-green-200"
+                  : "bg-red-50 border-2 border-red-200"
+              }`}
+            >
+              <div className="text-center">
+                <div className="text-4xl mb-2">
+                  {result.isCorrect ? "🎉" : "❌"}
+                </div>
+                <div
+                  className={`text-xl font-bold mb-2 ${
+                    result.isCorrect ? "text-green-800" : "text-red-800"
+                  }`}
+                >
+                  {result.isCorrect ? "Chính xác!" : "Chưa chính xác"}
+                </div>
+                <div
+                  className={`text-sm ${
+                    result.isCorrect ? "text-green-700" : "text-red-700"
+                  }`}
+                >
+                  Điểm: {result.score}/{result.maxScore}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
