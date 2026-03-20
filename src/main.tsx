@@ -1,4 +1,4 @@
-import { createWidget } from "@joymath/widget-sdk";
+import { createWidget } from "@moly-edu/widget-sdk";
 import { widgetDefinition } from "./definition";
 import { WidgetComponent } from "./components/WidgetComponent";
 

@@ -4,7 +4,7 @@ import {
   folder,
   type ExtractParams,
   type ExtractAnswer,
-} from "@joymath/widget-sdk";
+} from "@moly-edu/widget-sdk";
 
 // Widget definition - chỉ define schema
 export const widgetDefinition = defineWidget({

@@ -1,6 +1,6 @@
 import "../index.css";
 
-import { useWidgetParams, useSubmission } from "@joymath/widget-sdk";
+import { useWidgetParams, useSubmission } from "@moly-edu/widget-sdk";
 import type { WidgetParams, WidgetAnswer } from "../definition";
 
 type AnswerKey = "A" | "B" | "C" | "D";
